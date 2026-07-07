@@ -1,0 +1,9 @@
+# build output
+/contrib-mcp
+/bin/
+
+# local env
+.env
+
+# planning scratch (not tracked, per convention)
+PLAN.md
