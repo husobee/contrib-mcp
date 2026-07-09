@@ -57,6 +57,11 @@ func handler(f Fetcher) server.ToolHandlerFunc {
 		}
 		includeCalendar := req.GetBool("includeCalendar", true)
 
+		login, err = validateInput(login, from, to)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+
 		result, err := f.Fetch(ctx, login, from, to)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil

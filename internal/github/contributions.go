@@ -102,7 +102,7 @@ func (c *Client) FetchWindow(ctx context.Context, login, from, to string) (*cont
 		"to":    githubv4.DateTime{Time: toTime},
 	}
 	if err := c.gql.Query(ctx, &q, vars); err != nil {
-		return nil, fmt.Errorf("querying contributions for %q: %w", login, err)
+		return nil, classifyQueryError(login, err)
 	}
 
 	return mapWindow(login, from, to, &q), nil
