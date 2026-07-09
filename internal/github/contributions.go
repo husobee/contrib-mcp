@@ -3,7 +3,6 @@ package github
 import (
 	"context"
 	"fmt"
-	"sort"
 
 	"github.com/husobee/contrib-mcp/internal/contrib"
 	"github.com/shurcooL/githubv4"
@@ -62,6 +61,25 @@ type contributionsQuery struct {
 			PullRequestReviewContributionsByRepository []repoContribution `graphql:"pullRequestReviewContributionsByRepository(maxRepositories: 100)"`
 		} `graphql:"contributionsCollection(from: $from, to: $to)"`
 	} `graphql:"user(login: $login)"`
+}
+
+// Fetch retrieves a user's contributions across an arbitrary range. It splits
+// ranges longer than a year into ≤1-year windows, queries each, and merges them
+// into a single result with Meta.Segments set to the window count.
+func (c *Client) Fetch(ctx context.Context, login, from, to string) (*contrib.Result, error) {
+	windows, err := splitRange(from, to)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]*contrib.Result, 0, len(windows))
+	for _, w := range windows {
+		r, err := c.FetchWindow(ctx, login, w[0], w[1])
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, r)
+	}
+	return contrib.Merge(results), nil
 }
 
 // FetchWindow queries one contribution window (which must be ≤1 year — the API's
@@ -174,13 +192,7 @@ func mapRepositories(login string, q *contributionsQuery) []contrib.Repository {
 		r.Total = r.Commits + r.PullRequests + r.Issues + r.Reviews
 		repos = append(repos, *r)
 	}
-	// Sort by total desc, then name asc for a stable, deterministic order.
-	sort.Slice(repos, func(i, j int) bool {
-		if repos[i].Total != repos[j].Total {
-			return repos[i].Total > repos[j].Total
-		}
-		return repos[i].NameWithOwner < repos[j].NameWithOwner
-	})
+	contrib.SortRepositories(repos)
 	return repos
 }
 
