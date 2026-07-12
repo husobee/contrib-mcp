@@ -29,25 +29,63 @@ token can see) is sufficient.
 
 ## Build
 
+Requires **Go 1.25+**. From the `contrib-mcp/` directory:
+
 ```sh
 go build -o contrib-mcp .
 ```
 
+This produces a `contrib-mcp` binary. Note its absolute path (`realpath contrib-mcp`)
+— you'll point your MCP client at it below.
+
 ## Register with an MCP client
 
-Point your client at the built binary over stdio, passing the token through the
-environment. For example, in an `mcpServers` configuration block:
+The server speaks MCP over stdio and reads `GITHUB_TOKEN` from its environment.
+
+### Claude Code
+
+Add it with the CLI (swap in the binary's absolute path and your token). The `--`
+separates Claude Code's flags from the server command:
+
+```sh
+claude mcp add --transport stdio --env GITHUB_TOKEN=ghp_xxx contrib -- /absolute/path/to/contrib-mcp
+```
+
+`--scope` controls visibility: `local` (default; this project, private to you),
+`project` (shared via a checked-in `.mcp.json`), or `user` (all your projects).
+
+Or add it to a project-scoped `.mcp.json` at the repo root by hand:
 
 ```json
 {
   "mcpServers": {
     "contrib": {
-      "command": "/path/to/contrib-mcp",
-      "env": { "GITHUB_TOKEN": "ghp_..." }
+      "command": "/absolute/path/to/contrib-mcp",
+      "env": { "GITHUB_TOKEN": "ghp_xxx" }
     }
   }
 }
 ```
+
+### Claude Desktop
+
+Add an entry to `claude_desktop_config.json` (macOS:
+`~/Library/Application Support/Claude/`, Windows: `%APPDATA%/Claude/`):
+
+```json
+{
+  "mcpServers": {
+    "contrib": {
+      "type": "stdio",
+      "command": "/absolute/path/to/contrib-mcp",
+      "env": { "GITHUB_TOKEN": "ghp_xxx" }
+    }
+  }
+}
+```
+
+Restart the client after editing config so it picks up the server. Verify the
+`get_user_contributions` tool appears in the client's tool list.
 
 ## The `get_user_contributions` tool
 
@@ -83,6 +121,12 @@ and merged transparently; `range.segments` reports how many windows were combine
 }
 ```
 
+Some fields are omitted when empty rather than sent as null: `primaryLanguage` is
+absent for repositories GitHub has not detected a language for (e.g. docs- or
+config-only repos), and `user.name` is absent for accounts with no display name.
+The `calendar` array is omitted entirely when `includeCalendar` is `false`.
+Consumers should treat these as optional.
+
 See [`SCHEMA.md`](./SCHEMA.md) for the full output shape and field-by-field notes.
 
 ## What counts as a contribution
@@ -105,8 +149,33 @@ Every result echoes the relevant caveats in `meta.caveats`.
 
 `skills/contribution-impact/SKILL.md` reads this tool's output and produces a
 grounded, qualified read on impact — leading with *where* the work landed rather
-than raw volume, and never inventing a single "impact score." Install it wherever
-your client loads skills from.
+than raw volume, and never inventing a single "impact score."
+
+For Claude Code, install it by placing the skill directory where skills are loaded
+from. The directory name (`contribution-impact`) becomes the skill name, so keep it.
+
+Personal (available in all your projects):
+
+```sh
+mkdir -p ~/.claude/skills
+cp -r skills/contribution-impact ~/.claude/skills/
+```
+
+Or per-project (loaded when working inside this repo), from the repo root:
+
+```sh
+mkdir -p .claude/skills
+cp -r skills/contribution-impact .claude/skills/
+```
+
+Prefer a symlink if you want edits to track this repo:
+
+```sh
+ln -s "$(realpath skills/contribution-impact)" ~/.claude/skills/contribution-impact
+```
+
+The skill loads automatically once in place (no restart needed) and invokes the
+`get_user_contributions` tool, so register the server first.
 
 ## Development
 
